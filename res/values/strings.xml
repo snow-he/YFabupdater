@@ -21,4 +21,26 @@
     <string name="switch_slot">Switch Slot</string>
     <string name="finish_update_info">To finish the update press the button below</string>
     <string name="ota_update_started">OTA update started</string>
+
+    <!-- Reboot Prompt Dialog -->
+    <string name="update_complete_title">System Update Complete</string>
+    <string name="update_complete_message">The system has been updated successfully. Would you like to restart now to apply the update?</string>
+    <string name="reboot_now">Restart Now</string>
+    <string name="reboot_now_countdown">Restart Now (%1$d s)</string>
+    <string name="reboot_later">Later</string>
+    <string name="update_failed_title">System Update Failed</string>
+    <string name="update_failed_message">An error occurred during the system update. Please try again later.</string>
+    <string name="ok">OK</string>
+
+    <!-- USB Update Prompt -->
+    <string name="usb_update_found_title">OTA Update Found</string>
+    <string name="usb_update_found_message">An OTA update package (update.zip) was found on the USB drive. Do you want to proceed with the system update?</string>
+    <string name="usb_update_confirm">Update Now</string>
+    <string name="usb_update_confirm_countdown">Update Now (%1$d s)</string>
+    <string name="usb_update_cancel">Cancel</string>
+    <string name="usb_update_copying_title">Copying Update File</string>
+    <string name="usb_update_copying_progress">Progress: %1$d%%</string>
+    <string name="usb_update_error_title">Update Error</string>
+    <string name="usb_update_file_not_found">Update file not found on USB drive.</string>
+    <string name="usb_update_copy_failed">Failed to copy the update file. Please try again.</string>
 </resources>

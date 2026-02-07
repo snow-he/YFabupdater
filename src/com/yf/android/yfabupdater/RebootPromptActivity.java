@@ -6,9 +6,11 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.CountDownTimer;
 import android.os.PowerManager;
 import android.util.Log;
 import android.view.WindowManager;
+import android.widget.Button;
 
 /**
  * A transparent Activity that shows a dialog prompting the user to reboot
@@ -18,6 +20,11 @@ public class RebootPromptActivity extends Activity {
 
     private static final String TAG = "RebootPromptActivity";
     public static final String EXTRA_SUCCESS = "update_success";
+    private static final long COUNTDOWN_TIME_MS = 15000; // 15 seconds
+    private static final long COUNTDOWN_INTERVAL_MS = 1000; // 1 second
+
+    private CountDownTimer mCountDownTimer;
+    private AlertDialog mRebootDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,19 +44,31 @@ public class RebootPromptActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // Cancel the countdown timer to avoid memory leaks
+        if (mCountDownTimer != null) {
+            mCountDownTimer.cancel();
+            mCountDownTimer = null;
+        }
+    }
+
     private void showRebootDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("系统更新完成")
-                .setMessage("系统已成功更新，是否立即重启以使更新生效？")
-                .setPositiveButton("立即重启", new DialogInterface.OnClickListener() {
+        mRebootDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.update_complete_title)
+                .setMessage(R.string.update_complete_message)
+                .setPositiveButton(R.string.reboot_now, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
+                        cancelCountDown();
                         rebootSystem();
                     }
                 })
-                .setNegativeButton("稍后重启", new DialogInterface.OnClickListener() {
+                .setNegativeButton(R.string.reboot_later, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
+                        cancelCountDown();
                         finish();
                     }
                 })
@@ -57,17 +76,55 @@ public class RebootPromptActivity extends Activity {
                 .setOnDismissListener(new DialogInterface.OnDismissListener() {
                     @Override
                     public void onDismiss(DialogInterface dialog) {
+                        cancelCountDown();
                         finish();
                     }
                 })
-                .show();
+                .create();
+
+        mRebootDialog.show();
+
+        // Start the countdown timer
+        startCountDown();
+    }
+
+    private void startCountDown() {
+        mCountDownTimer = new CountDownTimer(COUNTDOWN_TIME_MS, COUNTDOWN_INTERVAL_MS) {
+            @Override
+            public void onTick(long millisUntilFinished) {
+                int secondsRemaining = (int) (millisUntilFinished / 1000);
+                if (mRebootDialog != null && mRebootDialog.isShowing()) {
+                    Button positiveButton = mRebootDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                    if (positiveButton != null) {
+                        String buttonText = getString(R.string.reboot_now_countdown, secondsRemaining);
+                        positiveButton.setText(buttonText);
+                    }
+                }
+            }
+
+            @Override
+            public void onFinish() {
+                Log.i(TAG, "Countdown finished, auto-rebooting...");
+                if (mRebootDialog != null && mRebootDialog.isShowing()) {
+                    mRebootDialog.dismiss();
+                }
+                rebootSystem();
+            }
+        }.start();
+    }
+
+    private void cancelCountDown() {
+        if (mCountDownTimer != null) {
+            mCountDownTimer.cancel();
+            mCountDownTimer = null;
+        }
     }
 
     private void showFailureDialog() {
         new AlertDialog.Builder(this)
-                .setTitle("系统更新失败")
-                .setMessage("系统更新过程中发生错误，请稍后重试。")
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                .setTitle(R.string.update_failed_title)
+                .setMessage(R.string.update_failed_message)
+                .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         finish();
@@ -96,3 +153,4 @@ public class RebootPromptActivity extends Activity {
         finish();
     }
 }
+

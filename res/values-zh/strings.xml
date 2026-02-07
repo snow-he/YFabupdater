@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2018 The Android Open Source Project
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+
+<resources>
+    <string name="app_name">系统更新</string>
+    <string name="action_reload">重新加载</string>
+    <string name="unknown">未知</string>
+    <string name="close">关闭</string>
+    <string name="switch_slot">切换分区</string>
+    <string name="finish_update_info">点击下方按钮完成更新</string>
+    <string name="ota_update_started">OTA更新已开始</string>
+
+    <!-- Reboot Prompt Dialog -->
+    <string name="update_complete_title">系统更新完成</string>
+    <string name="update_complete_message">系统已成功更新，是否立即重启以使更新生效？</string>
+    <string name="reboot_now">立即重启</string>
+    <string name="reboot_now_countdown">立即重启 (%1$d 秒)</string>
+    <string name="reboot_later">稍后重启</string>
+    <string name="update_failed_title">系统更新失败</string>
+    <string name="update_failed_message">系统更新过程中发生错误，请稍后重试。</string>
+    <string name="ok">确定</string>
+
+    <!-- USB Update Prompt -->
+    <string name="usb_update_found_title">发现OTA升级包</string>
+    <string name="usb_update_found_message">在U盘中发现OTA升级包(update.zip)，是否要进行系统升级更新？</string>
+    <string name="usb_update_confirm">立即升级</string>
+    <string name="usb_update_confirm_countdown">立即升级 (%1$d 秒)</string>
+    <string name="usb_update_cancel">取消</string>
+    <string name="usb_update_copying_title">正在拷贝升级包</string>
+    <string name="usb_update_copying_progress">进度: %1$d%%</string>
+    <string name="usb_update_error_title">升级错误</string>
+    <string name="usb_update_file_not_found">在U盘中找不到升级文件。</string>
+    <string name="usb_update_copy_failed">拷贝升级文件失败，请重试。</string>
+</resources>
