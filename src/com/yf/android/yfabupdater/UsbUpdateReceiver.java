@@ -48,6 +48,13 @@ public class UsbUpdateReceiver extends BroadcastReceiver {
             }
 
             if (mountPath != null) {
+                // MEDIA_MOUNTED also fires for internal (emulated) storage. Treating it
+                // as removable media would make us "copy" /sdcard/update.zip onto itself
+                // and truncate it to 0 bytes.
+                if (isInternalStorage(mountPath)) {
+                    Log.i(TAG, "Ignoring internal storage mount: " + mountPath);
+                    return;
+                }
                 Log.i(TAG, "USB mounted at: " + mountPath);
                 checkForUpdateFile(context, mountPath);
             } else {
@@ -56,6 +63,20 @@ public class UsbUpdateReceiver extends BroadcastReceiver {
                 scanAllVolumes(context);
             }
         }
+    }
+
+    /**
+     * @return true if the mount point belongs to internal (emulated) storage.
+     */
+    private boolean isInternalStorage(String mountPath) {
+        String path = mountPath.endsWith("/")
+                ? mountPath.substring(0, mountPath.length() - 1)
+                : mountPath;
+        if (path.equals("/sdcard") || path.startsWith("/storage/emulated")) {
+            return true;
+        }
+        File external = Environment.getExternalStorageDirectory();
+        return external != null && path.equals(external.getAbsolutePath());
     }
 
     /**

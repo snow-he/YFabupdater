@@ -17,17 +17,15 @@ import com.yf.android.yfabupdater.UpdateConfig;
 import com.yf.android.yfabupdater.UpdateManager;
 import com.yf.android.yfabupdater.UpdaterState;
 import com.yf.android.yfabupdater.RebootPromptActivity;
+import com.yf.android.yfabupdater.util.FileUtils;
+import com.yf.android.yfabupdater.util.PackageFiles;
 import com.yf.android.yfabupdater.util.UpdateEngineErrorCodes;
 
 import android.system.ErrnoException;
 import android.system.Os;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 
 public class BackgroundUpdateService extends Service {
 
@@ -184,82 +182,96 @@ public class BackgroundUpdateService extends Service {
 
     private void handleUpdate(String sourcePath) {
         File sourceFile = new File(sourcePath);
-        if (!sourceFile.exists()) {
+        if (!sourceFile.isFile()) {
             Log.e(TAG, "Source file does not exist: " + sourcePath);
-            stopForeground(true);
-            stopSelf();
+            abort();
             return;
         }
 
-        File updateDir = new File("/data/ota_package");
-        if (!updateDir.exists()) {
-            if (!updateDir.mkdirs()) {
-                Log.e(TAG, "Failed to create directory: " + updateDir.getAbsolutePath());
-                // Try to proceed anyway, maybe it exists but mkdirs returned false (though
-                // exists check should cover that)
-                // or proceed with original path as fallback?
-                // Requirement says "needs to copy", so failing here is appropriate.
-            }
+        File updateDir = new File(PackageFiles.OTA_PACKAGE_DIR);
+        File destFile = new File(updateDir, "update.zip");
+
+        // The package may already be staged in /data/ota_package (USB flow copies it
+        // there directly). Copying a file onto itself truncates it to 0 bytes, so this
+        // check must happen before anything opens destFile for writing.
+        if (FileUtils.isSameFile(sourceFile, destFile)) {
+            Log.i(TAG, "Package is already staged at " + destFile + ", skipping copy");
+            startStagedUpdate(destFile);
+            return;
         }
 
-        File destFile = new File(updateDir, "update.zip");
-        Log.d(TAG, "Copying file from " + sourcePath + " to " + destFile.getAbsolutePath());
+        // The directory must be created by init (see init.rk30board.rc):
+        //   mkdir /data/ota_package 0777 system system
+        //   restorecon /data/ota_package
+        // Creating it from the app would label it system_data_file and update_engine
+        // would not be able to read the package.
+        if (!updateDir.isDirectory()) {
+            Log.e(TAG, updateDir + " is missing or not accessible; check init.rc mkdir/restorecon "
+                    + "and the ota_package_file rules in system_app.te");
+        }
+
+        long sourceSize = sourceFile.length();
+        if (sourceSize <= 0) {
+            Log.e(TAG, "Source file is empty: " + sourcePath);
+            abort();
+            return;
+        }
+        if (updateDir.getUsableSpace() < sourceSize) {
+            Log.e(TAG, "Not enough free space in " + updateDir + ": need " + sourceSize
+                    + ", available " + updateDir.getUsableSpace());
+            abort();
+            return;
+        }
+
+        Log.d(TAG, "Copying file from " + sourcePath + " to " + destFile.getAbsolutePath()
+                + " (" + sourceSize + " bytes)");
 
         try {
-            // [FIX] Ensure parent directory is accessible by update_engine
-            // (DAC_READ_SEARCH)
-            try {
-                Os.chmod(updateDir.getAbsolutePath(), 0777);
-            } catch (ErrnoException e) {
-                Log.e(TAG, "Failed to chmod directory: " + updateDir.getAbsolutePath(), e);
-            }
+            FileUtils.copyFile(sourceFile, destFile);
 
-            copyFile(sourceFile, destFile);
-            try {
-                Os.chmod(destFile.getAbsolutePath(), 0666);
-            } catch (ErrnoException e) {
-                Log.e(TAG, "Failed to chmod file: " + destFile.getAbsolutePath(), e);
-            }
-
-            // [FIX] Explicitly restore SELinux context to ensure update_engine can access
-            // it
-            // Using reflection because android.os.SELinux is hidden API
-            try {
-                Class<?> selinux = Class.forName("android.os.SELinux");
-                java.lang.reflect.Method restorecon = selinux.getMethod("restorecon", File.class);
-                if ((boolean) restorecon.invoke(null, destFile)) {
-                    Log.i(TAG, "SELinux restorecon success for " + destFile.getAbsolutePath());
+            // Delete source file after successful copy to free up storage, but never
+            // touch a package sitting on removable media.
+            if (isInternalStorage(sourcePath)) {
+                if (sourceFile.delete()) {
+                    Log.i(TAG, "Source file deleted: " + sourceFile.getAbsolutePath());
                 } else {
-                    Log.w(TAG, "SELinux restorecon failed for " + destFile.getAbsolutePath());
+                    Log.w(TAG, "Failed to delete source file: " + sourceFile.getAbsolutePath());
                 }
-            } catch (Exception e) {
-                Log.e(TAG, "Failed to invoke SELinux.restorecon", e);
             }
 
-            // Delete source file after successful copy to free up storage
-            if (sourceFile.delete()) {
-                Log.i(TAG, "Source file deleted: " + sourceFile.getAbsolutePath());
-            } else {
-                Log.w(TAG, "Failed to delete source file: " + sourceFile.getAbsolutePath());
-            }
-
-            startUpdate(destFile.getAbsolutePath());
+            startStagedUpdate(destFile);
         } catch (IOException e) {
             Log.e(TAG, "Failed to copy file", e);
-            stopForeground(true);
-            stopSelf();
+            abort();
         }
     }
 
-    private void copyFile(File source, File dest) throws IOException {
-        try (InputStream is = new FileInputStream(source);
-                OutputStream os = new FileOutputStream(dest)) {
-            byte[] buffer = new byte[1024];
-            int length;
-            while ((length = is.read(buffer)) > 0) {
-                os.write(buffer, 0, length);
-            }
+    /**
+     * Makes the staged package readable by update_engine and kicks off the update.
+     *
+     * <p>This is the single exit point for both the "copied here" and the "already
+     * staged" paths: files created by an app get mode 0600 (umask 0077), and
+     * update_engine runs without CAP_DAC_OVERRIDE, so an un-chmod'ed package fails with
+     * {@code Couldn't open /data/ota_package/update.zip} / EACCES plus
+     * {@code avc: denied { dac_read_search }} on the update_engine domain.
+     */
+    private void startStagedUpdate(File packageFile) {
+        try {
+            Os.chmod(packageFile.getAbsolutePath(), 0644);
+        } catch (ErrnoException e) {
+            Log.e(TAG, "Failed to chmod file: " + packageFile.getAbsolutePath(), e);
         }
+        startUpdate(packageFile.getAbsolutePath());
+    }
+
+    /** @return true if {@code path} lives on internal (emulated) storage. */
+    private static boolean isInternalStorage(String path) {
+        return path.startsWith("/sdcard/") || path.startsWith("/storage/emulated/");
+    }
+
+    private void abort() {
+        stopForeground(true);
+        stopSelf();
     }
 
     private void startUpdate(String path) {

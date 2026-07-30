@@ -22,11 +22,19 @@ The `system_app` domain (your updater app) needs permission to **write** AND **s
 
 ```sepolicy
 # Allow system_app to create, write, read, and chmod files in ota_package_file
-allow system_app ota_package_file:dir { search write read add_name create };
-allow system_app ota_package_file:file { create write read open getattr setattr };
+allow system_app ota_package_file:dir create_dir_perms;
+allow system_app ota_package_file:file create_file_perms;
 ```
 
-> **Important:** The `setattr` permission is **critical**! Without it, the app cannot `chmod` the file to make it world-readable, and `update_engine` will fail with `EACCES`.
+> **Important:** Use the macros rather than hand-written permission lists. An explicit
+> `dir { search write read add_name }` is missing `getattr` and `open`, which makes
+> `File.exists()` on `/data/ota_package` return false and `realpath()` fail with
+> `EACCES` — you will see `avc: denied { getattr }` / `{ setattr }` for
+> `tclass=dir` in logcat.
+
+> **Do not** grant `system_app` read access to `file_contexts_file`. The app must not
+> call `SELinux.restorecon()`: files created under `/data/ota_package` already inherit
+> the `ota_package_file` label from the parent directory.
 
 ## 3. SELinux: Allow Rules for update_engine
 
@@ -41,6 +49,14 @@ allow update_engine ota_package_file:file { getattr open read map };
 ```
 
 > **Warning:** Do NOT add `allow update_engine self:capability { dac_override dac_read_search };` - this will violate `neverallow` rules and fail to compile on User builds.
+
+> **DAC, not SELinux:** because `update_engine` has no `CAP_DAC_OVERRIDE`, the package
+> must pass ordinary permission checks. Files created by an app are `0600` (umask
+> `0077`), so the updater must `chmod 0644` the staged package. Symptom when it does
+> not: `avc: denied { dac_read_search }` / `{ dac_override }` on `tclass=capability`
+> plus `Couldn't open /data/ota_package/update.zip` and `ErrorCode 9`
+> (`kDownloadTransferError`) — note the denials name a capability, not
+> `ota_package_file`, which is how you tell DAC from SELinux.
 
 ## 4. Init: Directory Creation
 

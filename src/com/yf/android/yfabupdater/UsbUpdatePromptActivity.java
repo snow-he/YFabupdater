@@ -9,6 +9,8 @@ import android.os.Bundle;
 import android.os.CountDownTimer;
 import android.os.Handler;
 import android.os.Looper;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -17,12 +19,13 @@ import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import com.yf.android.yfabupdater.util.FileUtils;
+import com.yf.android.yfabupdater.util.PackageFiles;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,7 +41,9 @@ public class UsbUpdatePromptActivity extends Activity {
     public static final String EXTRA_UPDATE_FILE_PATH = "update_file_path";
     private static final long COUNTDOWN_TIME_MS = 15000; // 15 seconds
     private static final long COUNTDOWN_INTERVAL_MS = 1000; // 1 second
-    private static final String DEST_DIR = "/sdcard";
+    // Stage the package straight into the OTA directory: update_engine can only read it
+    // from there, and going through /sdcard first would copy the whole package twice.
+    private static final String DEST_DIR = PackageFiles.OTA_PACKAGE_DIR;
     private static final String UPDATE_ACTION = "yf.action.SYSTEM_UPDATE";
     private static final String EXTRA_PATH = "path";
 
@@ -212,26 +217,46 @@ public class UsbUpdatePromptActivity extends Activity {
     }
 
     /**
-     * Copy the update file to /sdcard (runs on background thread).
+     * Copy the update file into the OTA directory (runs on background thread).
      */
     private void copyUpdateFile() {
         File sourceFile = new File(mUpdateFilePath);
         File destDir = new File(DEST_DIR);
         File destFile = new File(destDir, "update.zip");
 
-        if (!sourceFile.exists()) {
+        if (!sourceFile.isFile()) {
             Log.e(TAG, "Source file does not exist: " + mUpdateFilePath);
             showErrorAndFinish(getString(R.string.usb_update_file_not_found));
             return;
         }
 
+        // Opening destFile for writing truncates it, so a source that resolves to the
+        // same file would be wiped and we would install an empty package.
+        if (FileUtils.isSameFile(sourceFile, destFile)) {
+            Log.i(TAG, "Package is already staged at " + destFile + ", skipping copy");
+            mMainHandler.post(() -> onCopyComplete(destFile.getAbsolutePath()));
+            return;
+        }
+
         long totalBytes = sourceFile.length();
+        if (totalBytes <= 0) {
+            Log.e(TAG, "Source file is empty: " + mUpdateFilePath);
+            showErrorAndFinish(getString(R.string.usb_update_copy_failed));
+            return;
+        }
+        if (destDir.getUsableSpace() < totalBytes) {
+            Log.e(TAG, "Not enough free space in " + destDir + ": need " + totalBytes
+                    + ", available " + destDir.getUsableSpace());
+            showErrorAndFinish(getString(R.string.usb_update_copy_failed));
+            return;
+        }
+
         long copiedBytes = 0;
 
-        try (InputStream is = new FileInputStream(sourceFile);
-                OutputStream os = new FileOutputStream(destFile)) {
+        try (FileInputStream is = new FileInputStream(sourceFile);
+                FileOutputStream os = new FileOutputStream(destFile)) {
 
-            byte[] buffer = new byte[8192]; // 8KB buffer for better performance
+            byte[] buffer = new byte[65536]; // 64KB buffer for better performance
             int length;
             int lastReportedProgress = -1;
 
@@ -249,7 +274,25 @@ public class UsbUpdatePromptActivity extends Activity {
             }
 
             os.flush();
-            Log.i(TAG, "File copy completed: " + destFile.getAbsolutePath());
+            os.getFD().sync();
+
+            if (copiedBytes != totalBytes || destFile.length() != totalBytes) {
+                Log.e(TAG, "Incomplete copy: expected " + totalBytes + " bytes, wrote "
+                        + copiedBytes + ", destination is " + destFile.length());
+                showErrorAndFinish(getString(R.string.usb_update_copy_failed));
+                return;
+            }
+
+            // Files created by an app are 0600 (umask 0077) and update_engine has no
+            // CAP_DAC_OVERRIDE, so the package must be world readable.
+            try {
+                Os.chmod(destFile.getAbsolutePath(), 0644);
+            } catch (ErrnoException e) {
+                Log.e(TAG, "Failed to chmod " + destFile.getAbsolutePath(), e);
+            }
+
+            Log.i(TAG, "File copy completed: " + destFile.getAbsolutePath()
+                    + " (" + copiedBytes + " bytes)");
 
             // Update UI to show completion
             mMainHandler.post(() -> onCopyComplete(destFile.getAbsolutePath()));
