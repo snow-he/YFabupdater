@@ -18,7 +18,10 @@ Define the SELinux label for the directory and its content. This ensures new fil
 
 The `system_app` domain (your updater app) needs permission to **write** AND **setattr** (chmod) files in `/data/ota_package/`.
 
-**File:** `device/rockchip/common/sepolicy/private/system_app.te`
+**File:** `device/rockchip/sys_sepolicy/system_ext/private/system_app.te`
+(this is the directory wired into `SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS` by
+`device/rockchip/rockchip_generic/BoardConfigCommon.mk`; the copies under
+`device/rockchip/common/sepolicy/` are not compiled for this target)
 
 ```sepolicy
 # Allow system_app to create, write, read, and chmod files in ota_package_file
@@ -30,7 +33,11 @@ allow system_app ota_package_file:file create_file_perms;
 > `dir { search write read add_name }` is missing `getattr` and `open`, which makes
 > `File.exists()` on `/data/ota_package` return false and `realpath()` fail with
 > `EACCES` — you will see `avc: denied { getattr }` / `{ setattr }` for
-> `tclass=dir` in logcat.
+> `tclass=dir` in logcat. A hand-written `file { create write read open
+> getattr setattr }` is likewise missing `map`: `java.util.zip.ZipFile` mmaps the
+> staged package to read its central directory, so
+> `PayloadSpecs.forNonStreaming()` fails with `avc: denied { map } ... tclass=file`
+> and the update never reaches update_engine.
 
 > **Do not** grant `system_app` read access to `file_contexts_file`. The app must not
 > call `SELinux.restorecon()`: files created under `/data/ota_package` already inherit

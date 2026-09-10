@@ -16,8 +16,11 @@
 
 package com.yf.android.yfabupdater.util;
 
+import android.content.Context;
 import android.os.UpdateEngine;
 import android.util.SparseArray;
+
+import com.yf.android.yfabupdater.R;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -82,6 +85,24 @@ public final class UpdateEngineErrorCodes {
      */
     public static String getCodeName(int errorCode) {
         return CODE_TO_NAME_MAP.get(errorCode);
+    }
+
+    /**
+     * Describes an error code for humans. The raw code is always included: the name map
+     * only covers the codes we have seen, the full list lives in
+     * system/update_engine/common/error_code.h.
+     */
+    public static String describe(int errorCode) {
+        String name = CODE_TO_NAME_MAP.get(errorCode);
+        return name == null ? "code " + errorCode : name + "/" + errorCode;
+    }
+
+    /**
+     * Builds the message shown to the user when update_engine refuses or fails to apply
+     * a package.
+     */
+    public static String toUserMessage(Context context, int errorCode) {
+        return context.getString(R.string.error_engine_failed, describe(errorCode));
     }
 
     private UpdateEngineErrorCodes() {}

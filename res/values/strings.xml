@@ -14,7 +14,7 @@
 -->
 
 <resources>
-    <string name="app_name">SystemUpdaterSample</string>
+    <string name="app_name">System Update</string>
     <string name="action_reload">Reload</string>
     <string name="unknown">Unknown</string>
     <string name="close">CLOSE</string>
@@ -42,5 +42,39 @@
     <string name="usb_update_copying_progress">Progress: %1$d%%</string>
     <string name="usb_update_error_title">Update Error</string>
     <string name="usb_update_file_not_found">Update file not found on USB drive.</string>
-    <string name="usb_update_copy_failed">Failed to copy the update file. Please try again.</string>
+    <!-- Ongoing notification -->
+    <string name="notification_title">System Update</string>
+    <string name="notification_progress">%1$s %2$d%%</string>
+    <string name="update_success_title">System Update Successful</string>
+    <string name="update_success_message">The system has been updated successfully.</string>
+
+    <!-- Update phases / update_engine statuses -->
+    <string name="phase_copying">Copying update package¡­</string>
+    <string name="phase_preparing">Preparing update¡­</string>
+    <string name="status_idle">Idle</string>
+    <string name="status_checking">Checking for update¡­</string>
+    <string name="status_update_available">Update available</string>
+    <string name="status_downloading">Installing¡­</string>
+    <string name="status_verifying">Verifying¡­</string>
+    <string name="status_finalizing">Finalizing¡­</string>
+    <string name="status_updated_need_reboot">Update complete</string>
+    <string name="status_reporting_error">Reporting error</string>
+    <string name="status_rollback">Attempting rollback</string>
+    <string name="status_disabled">Updates disabled</string>
+    <string name="status_installing">Installing update¡­</string>
+
+    <!-- Failure reasons shown to the user -->
+    <string name="error_source_missing">Update package not found: %1$s</string>
+    <string name="error_source_empty">Update package is empty: %1$s</string>
+    <string name="error_no_space">Not enough free space: %1$s needed, %2$s available.</string>
+    <string name="error_copy_failed">Failed to copy the update package to internal storage.</string>
+    <string name="error_ota_dir_missing">The OTA staging directory %1$s is not accessible.</string>
+    <string name="error_prepare_failed">Could not read the update package. It may be corrupt, or not an OTA package.</string>
+    <string name="error_engine_failed">The updater could not install the package (%1$s).</string>
+    <string name="error_apply_failed">The updater refused the package.</string>
+    <string name="error_update_in_progress">An update is already in progress.</string>
+
+    <!-- Progress dialog -->
+    <string name="usb_update_installing_title">Installing Update</string>
+    <string name="run_in_background">Run in Background</string>
 </resources>

@@ -43,5 +43,39 @@
     <string name="usb_update_copying_progress">进度: %1$d%%</string>
     <string name="usb_update_error_title">升级错误</string>
     <string name="usb_update_file_not_found">在U盘中找不到升级文件。</string>
-    <string name="usb_update_copy_failed">拷贝升级文件失败，请重试。</string>
+    <!-- Ongoing notification -->
+    <string name="notification_title">系统更新</string>
+    <string name="notification_progress">%1$s %2$d%%</string>
+    <string name="update_success_title">系统更新成功</string>
+    <string name="update_success_message">系统已成功更新。</string>
+
+    <!-- Update phases / update_engine statuses -->
+    <string name="phase_copying">正在拷贝升级包…</string>
+    <string name="phase_preparing">正在准备升级…</string>
+    <string name="status_idle">空闲</string>
+    <string name="status_checking">正在检查更新…</string>
+    <string name="status_update_available">发现可用更新</string>
+    <string name="status_downloading">正在安装…</string>
+    <string name="status_verifying">正在校验…</string>
+    <string name="status_finalizing">正在收尾…</string>
+    <string name="status_updated_need_reboot">更新完成</string>
+    <string name="status_reporting_error">正在上报错误</string>
+    <string name="status_rollback">正在回滚</string>
+    <string name="status_disabled">更新已禁用</string>
+    <string name="status_installing">正在安装更新…</string>
+
+    <!-- Failure reasons shown to the user -->
+    <string name="error_source_missing">找不到升级包：%1$s</string>
+    <string name="error_source_empty">升级包为空文件：%1$s</string>
+    <string name="error_no_space">存储空间不足：需要 %1$s，剩余 %2$s。</string>
+    <string name="error_copy_failed">拷贝升级包到内部存储失败。</string>
+    <string name="error_ota_dir_missing">升级暂存目录 %1$s 不可访问。</string>
+    <string name="error_prepare_failed">无法读取升级包，文件可能已损坏或不是 OTA 升级包。</string>
+    <string name="error_engine_failed">升级程序无法安装该升级包（%1$s）。</string>
+    <string name="error_apply_failed">升级程序拒绝了该升级包。</string>
+    <string name="error_update_in_progress">已有升级正在进行中。</string>
+
+    <!-- Progress dialog -->
+    <string name="usb_update_installing_title">正在安装升级包</string>
+    <string name="run_in_background">后台运行</string>
 </resources>

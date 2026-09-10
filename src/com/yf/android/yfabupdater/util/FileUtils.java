@@ -18,6 +18,15 @@ public final class FileUtils {
     private static final String TAG = "OtaFileUtils";
     private static final int BUFFER_SIZE = 64 * 1024;
 
+    /** Notified while {@link #copyFile} makes progress. */
+    public interface ProgressListener {
+        /**
+         * @param copied bytes written so far
+         * @param total  total bytes to write
+         */
+        void onCopyProgress(long copied, long total);
+    }
+
     private FileUtils() {
     }
 
@@ -52,6 +61,18 @@ public final class FileUtils {
      * @throws IOException if the copy fails or the destination size does not match
      */
     public static void copyFile(File source, File dest) throws IOException {
+        copyFile(source, dest, null);
+    }
+
+    /**
+     * Copies {@code source} to {@code dest}, reporting progress, and verifies the copy is
+     * complete. The destination is left world readable, see {@link #makeReadable}.
+     *
+     * @param listener notified as bytes are written, may be {@code null}
+     * @throws IOException if the copy fails or the destination size does not match
+     */
+    public static void copyFile(File source, File dest, ProgressListener listener)
+            throws IOException {
         if (isSameFile(source, dest)) {
             throw new IOException("Refusing to copy " + source + " onto itself");
         }
@@ -66,6 +87,9 @@ public final class FileUtils {
             while ((length = is.read(buffer)) > 0) {
                 os.write(buffer, 0, length);
                 copied += length;
+                if (listener != null) {
+                    listener.onCopyProgress(copied, expected);
+                }
             }
             os.flush();
             os.getFD().sync();
@@ -75,5 +99,40 @@ public final class FileUtils {
             throw new IOException("Incomplete copy of " + source + ": expected " + expected
                     + " bytes, wrote " + copied + ", destination is " + dest.length());
         }
+
+        makeReadable(dest);
+    }
+
+    /**
+     * Makes a staged package readable by update_engine.
+     *
+     * <p>Files created by an app get mode 0600 (umask 0077) and update_engine runs
+     * without CAP_DAC_OVERRIDE, so an un-chmod'ed package fails with
+     * {@code Couldn't open /data/ota_package/update.zip} / EACCES plus
+     * {@code avc: denied { dac_read_search }} on the update_engine domain.
+     */
+    public static void makeReadable(File file) {
+        try {
+            Os.chmod(file.getAbsolutePath(), 0644);
+        } catch (ErrnoException e) {
+            Log.e(TAG, "Failed to chmod " + file, e);
+        }
+    }
+
+    /**
+     * Deletes {@code file} if it exists, logging instead of throwing on failure.
+     *
+     * @return true if the file is gone once this returns
+     */
+    public static boolean deleteQuietly(File file) {
+        if (file == null || !file.exists()) {
+            return true;
+        }
+        if (file.delete()) {
+            Log.i(TAG, "Deleted " + file);
+            return true;
+        }
+        Log.w(TAG, "Failed to delete " + file);
+        return false;
     }
 }

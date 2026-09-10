@@ -49,6 +49,15 @@ public class UpdateManager {
 
     private static final String TAG = "UpdateManager";
 
+    /** No failure recorded yet. */
+    public static final int FAILURE_NONE = 0;
+    /** The package could not be read / prepared, see {@link PrepareUpdateService}. */
+    public static final int FAILURE_PREPARE = 1;
+    /** update_engine refused the payload when it was handed over. */
+    public static final int FAILURE_APPLY = 2;
+    /** update_engine started applying the payload and then failed. */
+    public static final int FAILURE_ENGINE = 3;
+
     /**
      * HTTP Header: User-Agent; it will be sent to the server when streaming the
      * payload.
@@ -64,6 +73,12 @@ public class UpdateManager {
     private UpdaterState mUpdaterState = new UpdaterState(UpdaterState.IDLE);
 
     private AtomicBoolean mManualSwitchSlotRequired = new AtomicBoolean(true);
+
+    /**
+     * Why the last update failed, one of the {@code FAILURE_*} constants. Callers get
+     * only the state change {@link UpdaterState#ERROR}, this tells them what to show.
+     */
+    private final AtomicInteger mFailureKind = new AtomicInteger(FAILURE_NONE);
 
     /**
      * Synchronize state with engine status only once when app binds to
@@ -117,6 +132,22 @@ public class UpdateManager {
 
     public int getUpdaterState() {
         return mUpdaterState.get();
+    }
+
+    /**
+     * Returns why the last update failed, one of the {@code FAILURE_*} constants.
+     * Meaningful once the updater state is {@link UpdaterState#ERROR}.
+     */
+    public int getFailureKind() {
+        return mFailureKind.get();
+    }
+
+    /**
+     * Returns the last error code reported by update_engine, or
+     * {@link UpdateEngineErrorCodes#UNKNOWN} if it never reported one.
+     */
+    public int getEngineErrorCode() {
+        return mEngineErrorCode.get();
     }
 
     /**
@@ -296,6 +327,7 @@ public class UpdateManager {
     public synchronized void applyUpdate(Context context, UpdateConfig config)
             throws UpdaterState.InvalidTransitionException {
         mEngineErrorCode.set(UpdateEngineErrorCodes.UNKNOWN);
+        mFailureKind.set(FAILURE_NONE);
         if (mUpdaterState.get() == UpdaterState.ERROR) {
             setUpdaterState(UpdaterState.IDLE);
         }
@@ -316,6 +348,7 @@ public class UpdateManager {
         PrepareUpdateService.startService(context, config, mHandler, (code, payloadSpec) -> {
             if (code != PrepareUpdateService.RESULT_CODE_SUCCESS) {
                 Log.e(TAG, "PrepareUpdateService failed, result code is " + code);
+                mFailureKind.set(FAILURE_PREPARE);
                 setUpdaterStateSilent(UpdaterState.ERROR);
                 return;
             }
@@ -377,6 +410,7 @@ public class UpdateManager {
                     properties.toArray(new String[0]));
         } catch (Exception e) {
             Log.e(TAG, "UpdateEngine failed to apply the update", e);
+            mFailureKind.set(FAILURE_APPLY);
             setUpdaterStateSilent(UpdaterState.ERROR);
         }
     }
@@ -542,6 +576,7 @@ public class UpdateManager {
                     ? UpdaterState.SLOT_SWITCH_REQUIRED
                     : UpdaterState.REBOOT_REQUIRED);
         } else if (errorCode != UpdateEngineErrorCodes.USER_CANCELLED) {
+            mFailureKind.set(FAILURE_ENGINE);
             setUpdaterStateSilent(UpdaterState.ERROR);
         }
 

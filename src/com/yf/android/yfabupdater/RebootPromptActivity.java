@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.Intent;
 import android.os.Bundle;
 import android.os.CountDownTimer;
 import android.os.PowerManager;
@@ -20,6 +19,8 @@ public class RebootPromptActivity extends Activity {
 
     private static final String TAG = "RebootPromptActivity";
     public static final String EXTRA_SUCCESS = "update_success";
+    /** Optional human readable failure reason, shown when EXTRA_SUCCESS is false. */
+    public static final String EXTRA_REASON = "update_failure_reason";
     private static final long COUNTDOWN_TIME_MS = 15000; // 15 seconds
     private static final long COUNTDOWN_INTERVAL_MS = 1000; // 1 second
 
@@ -40,7 +41,7 @@ public class RebootPromptActivity extends Activity {
         if (success) {
             showRebootDialog();
         } else {
-            showFailureDialog();
+            showFailureDialog(getIntent().getStringExtra(EXTRA_REASON));
         }
     }
 
@@ -120,10 +121,18 @@ public class RebootPromptActivity extends Activity {
         }
     }
 
-    private void showFailureDialog() {
+    /**
+     * @param reason what went wrong, in the user’s language; the generic message is
+     *               used when the caller has nothing more specific to say
+     */
+    private void showFailureDialog(String reason) {
+        String message = reason != null && !reason.isEmpty()
+                ? reason
+                : getString(R.string.update_failed_message);
+        Log.w(TAG, "Update failed: " + message);
         new AlertDialog.Builder(this)
                 .setTitle(R.string.update_failed_title)
-                .setMessage(R.string.update_failed_message)
+                .setMessage(message)
                 .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
